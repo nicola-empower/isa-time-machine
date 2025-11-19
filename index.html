@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ISA Time Machine | HD Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { mono: ['JetBrains Mono', 'monospace'], sans: ['Inter', 'sans-serif'] },
+                    colors: { void: '#0a0a0a', surface: '#121212', panel: '#1e1e1e', neon: { blue: '#3b82f6', green: '#10b981', red: '#ef4444', yellow: '#eab308' } }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background-color: #0a0a0a; color: #e5e7eb; }
+        input[type=range] { -webkit-appearance: none; background: transparent; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 16px; width: 16px; border-radius: 50%; background: #3b82f6; cursor: pointer; margin-top: -6px; }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 4px; cursor: pointer; background: #333; border-radius: 2px; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #1e1e1e; }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+    </style>
+</head>
+<body class="h-screen flex flex-col font-sans overflow-hidden">
+
+    <!-- Navbar -->
+    <nav class="h-14 border-b border-white/10 bg-panel flex items-center justify-between px-6 z-50">
+        <div class="flex items-center gap-3">
+            <div class="bg-neon-blue/20 p-1.5 rounded text-neon-blue"><i data-lucide="trending-up" class="w-5 h-5"></i></div>
+            <span class="font-bold tracking-tight">ISA <span class="text-neon-blue">Time Machine</span> <span class="text-[10px] bg-white/10 px-1 py-0.5 rounded text-gray-400 ml-2">HD VERSION</span></span>
+        </div>
+        <div class="text-xs font-mono text-gray-500" id="connection-status">Initializing...</div>
+    </nav>
+
+    <main class="flex-1 flex">
+        
+        <!-- SIDEBAR -->
+        <aside class="w-96 bg-surface border-r border-white/10 flex flex-col z-20 shadow-2xl">
+            <div class="p-6 space-y-8 overflow-y-auto flex-1">
+                
+                <!-- CONFIG -->
+                <div id="config-panel" class="space-y-6 animate-fade-in">
+                    <div>
+                        <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">Initial Capital</label>
+                        <div class="flex items-center gap-2 mt-2 bg-panel p-3 rounded border border-white/5">
+                            <span class="text-gray-500">£</span>
+                            <input type="number" id="initial" value="5000" class="bg-transparent w-full outline-none font-mono font-bold text-white">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">Monthly Add</label>
+                        <div class="flex items-center gap-2 mt-2 bg-panel p-3 rounded border border-white/5">
+                            <span class="text-gray-500">£</span>
+                            <input type="number" id="monthly" value="200" class="bg-transparent w-full outline-none font-mono font-bold text-white">
+                        </div>
+                    </div>
+                    
+                    <!-- ASSET SELECTOR -->
+                    <div class="bg-neon-blue/5 border border-neon-blue/20 p-4 rounded-lg">
+                        <label class="text-xs font-bold text-neon-blue uppercase tracking-wider mb-2 block">Select Asset Class</label>
+                        <input type="range" id="asset-slider" min="0" max="4" step="1" value="2" class="w-full mb-3" oninput="updateAssetUI()">
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <div id="asset-name" class="font-bold text-white">Loading...</div>
+                                <div id="asset-desc" class="text-[10px] text-gray-400 leading-tight mt-1">...</div>
+                            </div>
+                            <div id="asset-badge" class="text-[10px] font-mono bg-black/40 px-2 py-1 rounded text-gray-300">---</div>
+                        </div>
+                    </div>
+
+                    <button onclick="runSimulation()" class="w-full bg-neon-blue hover:bg-blue-600 text-white font-bold py-3 rounded transition-all shadow-lg shadow-blue-500/20">
+                        RUN SIMULATION
+                    </button>
+                </div>
+
+                <!-- LIVE STATS (Hidden until run) -->
+                <div id="stats-panel" class="hidden space-y-6">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="bg-panel p-4 rounded border border-white/5">
+                            <div class="text-[10px] text-gray-500 uppercase">Date</div>
+                            <div class="font-mono text-xl font-bold text-white" id="live-date">---</div>
+                        </div>
+                        <div class="bg-panel p-4 rounded border border-white/5">
+                            <div class="text-[10px] text-gray-500 uppercase">Balance</div>
+                            <div class="font-mono text-xl font-bold text-neon-green">£<span id="live-balance">0</span></div>
+                        </div>
+                    </div>
+                    
+                    <!-- COACH VERDICT (Populates at end) -->
+                    <div id="verdict-box" class="hidden bg-panel border-l-4 border-neon-yellow p-4 rounded shadow-lg animate-pulse">
+                        <h4 class="font-bold text-white text-sm mb-1"><i data-lucide="award" class="inline w-4 h-4 mr-1"></i> Investment Verdict</h4>
+                        <p id="verdict-text" class="text-xs text-gray-400">Analysis loading...</p>
+                    </div>
+
+                    <button onclick="resetUI()" class="w-full border border-white/10 text-gray-400 text-xs py-2 rounded hover:bg-white/5">RESET</button>
+                </div>
+
+            </div>
+        </aside>
+
+        <!-- CHART AREA -->
+        <div class="flex-1 bg-void relative flex flex-col">
+            <!-- Chart -->
+            <div class="flex-1 p-4 min-h-0">
+                <canvas id="hdChart"></canvas>
+            </div>
+            
+            <!-- Timeline Scrubber -->
+            <div class="h-12 border-t border-white/10 bg-surface flex items-center px-4 gap-4">
+                 <div class="w-full bg-gray-800 h-1.5 rounded-full overflow-hidden">
+                     <div id="progress-bar" class="bg-neon-blue h-full w-0 transition-all duration-75"></div>
+                 </div>
+                 <span class="text-xs font-mono text-gray-500" id="progress-text">0%</span>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        let chart;
+        let marketData = null;
+        let intervalId = null;
+        let simulationSpeed = 20; // ms per month (faster)
+
+        // 1. INITIALIZATION
+        window.onload = async () => {
+            lucide.createIcons();
+            initChart();
+            await loadData();
+        };
+
+        async function loadData() {
+            const status = document.getElementById('connection-status');
+            try {
+                const res = await fetch('market_data.json');
+                if(!res.ok) throw new Error("No JSON");
+                marketData = await res.json();
+                
+                status.innerText = "● DATA FEED ACTIVE";
+                status.classList.add("text-neon-green");
+                updateAssetUI(); // Refresh UI with loaded names
+            } catch (e) {
+                status.innerText = "● DISCONNECTED (Run Python)";
+                status.classList.add("text-neon-red");
+                console.error(e);
+            }
+        }
+
+        function updateAssetUI() {
+            if (!marketData) return;
+            const val = document.getElementById('asset-slider').value;
+            const meta = marketData.metadata[val]; // Get metadata from JSON
+            
+            document.getElementById('asset-name').innerText = meta.name;
+            document.getElementById('asset-desc').innerText = meta.desc;
+            document.getElementById('asset-badge').innerText = meta.ticker;
+        }
+
+        // 2. SIMULATION LOGIC
+        function runSimulation() {
+            if(!marketData) { alert("Please run the Python Engine first!"); return; }
+            
+            // Switch Panels
+            document.getElementById('config-panel').classList.add('hidden');
+            document.getElementById('stats-panel').classList.remove('hidden');
+            document.getElementById('verdict-box').classList.add('hidden');
+            
+            // Setup Variables
+            const sliderVal = document.getElementById('asset-slider').value;
+            const monthlyData = marketData.strategies[sliderVal]; // Array of % changes
+            const dates = marketData.dates;
+            const initial = parseFloat(document.getElementById('initial').value);
+            const monthlyAdd = parseFloat(document.getElementById('monthly').value);
+            
+            let balance = initial;
+            let totalInvested = initial;
+            let currentIndex = 0;
+            
+            // Reset Chart
+            chart.data.labels = [];
+            chart.data.datasets[0].data = [];
+            chart.update();
+
+            // Start Loop
+            clearInterval(intervalId);
+            intervalId = setInterval(() => {
+                if (currentIndex >= monthlyData.length) {
+                    finishSimulation(balance, totalInvested, sliderVal);
+                    return;
+                }
+
+                // MATH: Apply monthly return
+                const pctChange = monthlyData[currentIndex];
+                balance += monthlyAdd;
+                totalInvested += monthlyAdd;
+                balance = balance * (1 + pctChange);
+
+                // UPDATE UI
+                document.getElementById('live-date').innerText = dates[currentIndex];
+                document.getElementById('live-balance').innerText = Math.floor(balance).toLocaleString();
+                
+                // UPDATE CHART (Batch updates slightly for performance if needed, but 1 by 1 looks cool)
+                chart.data.labels.push(dates[currentIndex]);
+                chart.data.datasets[0].data.push(balance);
+                
+                // Auto-scroll chart logic could go here, but we fit all data
+                if(currentIndex % 5 === 0) chart.update(); // Update chart every 5 frames to save CPU
+
+                // UPDATE PROGRESS
+                const pct = ((currentIndex + 1) / monthlyData.length) * 100;
+                document.getElementById('progress-bar').style.width = `${pct}%`;
+                document.getElementById('progress-text').innerText = `${Math.floor(pct)}%`;
+
+                currentIndex++;
+            }, simulationSpeed);
+        }
+
+        function finishSimulation(finalBalance, totalInvested, assetIndex) {
+            clearInterval(intervalId);
+            chart.update(); // Final draw
+            
+            const profit = finalBalance - totalInvested;
+            const roi = (profit / totalInvested) * 100;
+            const meta = marketData.metadata[assetIndex];
+            
+            const verdictBox = document.getElementById('verdict-box');
+            const verdictText = document.getElementById('verdict-text');
+            verdictBox.classList.remove('hidden');
+            
+            // Generate simple feedback
+            let msg = "";
+            if (meta.type === 'cash') {
+                msg = "⚠️ INFLATION WARNING: By keeping cash, you avoided crashes but likely lost purchasing power. Safe, but guaranteed to lose value slowly.";
+                verdictBox.className = "bg-surface border-l-4 border-gray-500 p-4 rounded shadow-lg mt-4";
+            } else if (roi < 0) {
+                 msg = `📉 LOSS: This strategy lost money over the period. ${meta.name} had a rough run. This highlights the risk of this asset class.`;
+                 verdictBox.className = "bg-surface border-l-4 border-neon-red p-4 rounded shadow-lg mt-4";
+            } else if (roi > 200) {
+                msg = `🚀 MOONSHOT: Incredible returns (+${roi.toFixed(0)}%). However, look at the graph dips. Could you have stomached the volatility in the bad years?`;
+                 verdictBox.className = "bg-surface border-l-4 border-neon-green p-4 rounded shadow-lg mt-4";
+            } else {
+                 msg = `✅ SOLID GROWTH: You made £${Math.floor(profit).toLocaleString()} profit. This represents a steady wealth building strategy.`;
+                 verdictBox.className = "bg-surface border-l-4 border-neon-blue p-4 rounded shadow-lg mt-4";
+            }
+            verdictText.innerText = msg;
+        }
+
+        function resetUI() {
+            clearInterval(intervalId);
+            document.getElementById('config-panel').classList.remove('hidden');
+            document.getElementById('stats-panel').classList.add('hidden');
+            chart.data.labels = [];
+            chart.data.datasets[0].data = [];
+            chart.update();
+        }
+
+        // 3. CHART SETUP
+        function initChart() {
+            const ctx = document.getElementById('hdChart').getContext('2d');
+            const gradient = ctx.createLinearGradient(0, 0, 0, 600);
+            gradient.addColorStop(0, 'rgba(59, 130, 246, 0.2)');
+            gradient.addColorStop(1, 'rgba(59, 130, 246, 0.0)');
+
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Portfolio Value (£)',
+                        data: [],
+                        borderColor: '#3b82f6',
+                        backgroundColor: gradient,
+                        borderWidth: 1.5, // Thinner line for HD data
+                        pointRadius: 0,   // Hide points for "Earthquake" look
+                        fill: true,
+                        tension: 0        // ZERO TENSION = JAGGED LINES
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        x: { grid: { display: false, drawBorder: false }, ticks: { maxTicksLimit: 10, color: '#555' } },
+                        y: { grid: { color: '#222' }, ticks: { color: '#555', callback: (v) => '£' + (v/1000).toFixed(0) + 'k' } }
+                    },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+    </script>
+</body>
+</html>
